@@ -1,0 +1,15 @@
+# Unity generated (the Unity project lives in Game/)
+Game/[Ll]ibrary/
+Game/[Tt]emp/
+Game/[Oo]bj/
+Game/[Ll]ogs/
+Game/[Uu]ser[Ss]ettings/
+Game/MemoryCaptures/
+Game/.vs/
+Game/.vscode/
+*.csproj
+*.sln
+# Builds and hidden test output
+Build/
+TestRuns/
+.playwright-cli/
