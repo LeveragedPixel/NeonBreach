@@ -22,6 +22,7 @@ namespace NeonBreach
         public const float NodeRange = 420;
 
         public const int EvoProj = 5, EvoLightning = 5, EvoPulse = 5, EvoOrb = 6;
+        public const int EvoNew = 6; // the 9 later weapons all evolve at level 6
     }
 
     public class LevelDef
@@ -64,8 +65,8 @@ namespace NeonBreach
             L("Singularity",   "#ffffff","#bfe6ff","#1a1a2e","#8fa0ff","#06060c", new[]{"skitterer","stalker","brute","weaver","spitter","bomber","summoner","juggernaut","shielder"}, 0.42f, 22.0f, 3600, "omega", 400),
         };
 
-        /// <summary>How many sectors are ported so far (Sector 1 only, per Leigh 2026-11-11).</summary>
-        public const int Playable = 1;
+        /// <summary>How many sectors are playable in Unity (all 10 since the full port, 2026-11-14).</summary>
+        public const int Playable = 10;
     }
 
     public class PerkDef
@@ -102,6 +103,15 @@ namespace NeonBreach
         public static readonly Color Brute = C("#ff7828"), BruteIn = C("#ffb070"), Weaver = C("#e050ff"), Shielder = C("#ED93B1");
         public static readonly Color Bomber = C("#EF9F27"), BomberIn = C("#FAC775"), Summoner = C("#EFB427"), SummonerIn = C("#FAD775");
         public static readonly Color Jugg = C("#E24B4A"), JuggIn = C("#F09595"), Skitter = C("#ff3d8b");
+        // later weapons
+        public static readonly Color Blade = C("#8fe0d1"), BladeTip = C("#c4fff0"), Wisp = C("#ff8ff5"), WispTrail = C("#ff5af0");
+        public static readonly Color Frost = C("#bfe8ff"), MineDim = C("#1a5a6a"), TurretIn = C("#0a2a33"), Hole = C("#c77dff"), HoleRim = C("#e3c4ff"), HoleCore = C("#1a0a2a");
+        // bosses
+        public static readonly Color BeamWarn = C("#ffe14f"), BeamFire = C("#ff3820"), CoreArc = C("#ff8fa0"), WallEdge = C("#ffe79b"), WallBanner = C("#ffd23f");
+        public static readonly Color MirrorBanner = C("#3fffe7"), CloneEdge = C("#a0fff5"), TwinIn = C("#ffd0f5"), WardenIn = C("#c4ffd8"), Maw = C("#1a0a04"), Charge = C("#ff8a2e");
+        public static readonly Color[] NexusPhase = { C("#c77dff"), C("#e3c4ff"), C("#ff8fd1"), C("#fff2a0") };
+        public static readonly Color[] OmegaPhase = { C("#ffffff"), C("#bfe6ff"), C("#ff8fd1"), C("#a0ffcf"), C("#ffe14f") };
+        public static Color Rgb(int r, int g, int b, float a) => new(r / 255f, g / 255f, b / 255f, a);
         public static Color A(Color c, float a) { c.a = a; return c; }
     }
 }

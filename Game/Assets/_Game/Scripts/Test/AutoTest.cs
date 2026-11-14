@@ -76,21 +76,25 @@ namespace NeonBreach
 
         // ---------------- autopilot (same idea as the browser playtest bot) ----------------
         float orbitA;
+        bool holdStill; // weapon pass: stand still and let the enemies come
+        bool swing = true; // full Sector 1 run: swing in close now and then (short-range builds); the God Mode boss pass keeps a steady 230 px orbit
         void Drive()
         {
+            if (holdStill) { GameInput.BotMove = Vector2.zero; return; }
             var r = g.run; var p = r.player;
             float tx = p.x, ty = p.y;
             if (r.phase == "explore")
             {
                 Node best = null; float bd = 1e9f;
                 foreach (var n in r.nodes) if (!n.dead) { float d = Vector2.Distance(new Vector2(n.x, n.y), new Vector2(p.x, p.y)); if (d < bd) { bd = d; best = n; } }
-                if (best != null) { float a = Mathf.Atan2(p.y - best.y, p.x - best.x); tx = best.x + Mathf.Cos(a) * 150; ty = best.y + Mathf.Sin(a) * 150; }
+                if (best != null) { float a = Mathf.Atan2(p.y - best.y, p.x - best.x); float sd = swing ? 70 + 80 * (0.5f + 0.5f * Mathf.Sin(Time.time * 0.7f)) : 150; tx = best.x + Mathf.Cos(a) * sd; ty = best.y + Mathf.Sin(a) * sd; } // swing in and out so short-range weapons reach the node
                 else { tx = r.objective.x + 250; ty = r.objective.y; }
             }
             else if (r.phase == "boss" && r.boss != null)
             {
                 orbitA += 0.012f * speed;
-                tx = r.boss.x + Mathf.Cos(orbitA) * 230; ty = r.boss.y + Mathf.Sin(orbitA) * 230;
+                float od = swing ? 120 + 110 * (0.5f + 0.5f * Mathf.Sin(Time.time * 0.5f)) : 230; // swing in and out so short-range builds hit too
+                tx = r.boss.x + Mathf.Cos(orbitA) * od; ty = r.boss.y + Mathf.Sin(orbitA) * od;
             }
             else if (r.phase == "escape") { tx = r.objective.x; ty = r.objective.y; }
             if (r.phase != "escape")
@@ -107,7 +111,7 @@ namespace NeonBreach
                 float d = Dist(e.x, e.y, p.x, p.y), R = e.isProjectile ? 110 : 150;
                 if (d < R && d > 0) rep += new Vector2(p.x - e.x, p.y - e.y) / d * ((e.isProjectile ? 2.2f : 1f) * (R - d) / R);
             }
-            if (r.boss != null) { float d = Dist(r.boss.x, r.boss.y, p.x, p.y); if (d < 200) rep += new Vector2(p.x - r.boss.x, p.y - r.boss.y) / d * 2; }
+            if (r.boss != null) { float d = Dist(r.boss.x, r.boss.y, p.x, p.y); if (d < (swing ? r.boss.r + 60 : 200)) rep += new Vector2(p.x - r.boss.x, p.y - r.boss.y) / d * 2; }
             var m = v + rep * 1.6f;
             bool near = false;
             foreach (var e in r.enemies) if (!e.isProjectile && Dist(e.x, e.y, p.x, p.y) < e.r + p.r + 18) { near = true; break; }
@@ -122,10 +126,20 @@ namespace NeonBreach
         void AutoPick()
         {
             var cards = g.ui.shownCards; if (cards.Count == 0) return;
-            int i = cards.FindIndex(c => c.kind == "wpn"); if (i < 0) i = 0;
+            int i = BestCard(cards);
             picks.Add($"L{g.run.level}: [{string.Join(" | ", cards.ConvertAll(c => c.name))}] -> {cards[i].name}");
             levelUps++;
             g.PickCard(i);
+        }
+
+        // The autopilot's card choice (test strategy only, not game behaviour): crowd-clearing weapons first,
+        // because Sector 1's slow start can swarm a bot that blindly takes the first weapon card.
+        static readonly string[] PickOrder = { "pulse", "orb", "lightning", "frost", "blade", "beam", "disc", "proj", "maxhp", "regen", "armor", "deflect", "damage", "cdr", "speed",
+            "wisp", "scatter", "turret", "mine", "hole", "area", "crit", "pspeed", "magnet", "xp", "luck" }; // slow-starting weapons last
+        static int BestCard(List<UpgradeDef> cards)
+        {
+            foreach (var id in PickOrder) { int k = cards.FindIndex(c => c.id == id); if (k >= 0) return k; }
+            int w = cards.FindIndex(c => c.kind == "wpn"); return w < 0 ? 0 : w;
         }
 
         static float Dist(float x1, float y1, float x2, float y2) => Mathf.Sqrt((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2));
@@ -158,7 +172,7 @@ namespace NeonBreach
             var first = g.ui.shownCards;
             Check("level-up offers 3 different cards", first.Count == 3 && first[0] != first[1] && first[1] != first[2] && first[0] != first[2], string.Join(", ", first.ConvertAll(c => c.name)));
             yield return Shot("02_levelup");
-            int wi = first.FindIndex(c => c.kind == "wpn"); if (wi < 0) wi = 0;
+            int wi = BestCard(first);
             var chosen = first[wi];
             float hpBefore = g.run.player.hp;
             picks.Add($"L{g.run.level}: [{string.Join(" | ", first.ConvertAll(c => c.name))}] -> {chosen.name} (test pick)");
@@ -251,6 +265,21 @@ namespace NeonBreach
             yield return Shot("09_settings");
             g.ui.CloseSettings();
 
+            // ---- codex ("VIEW UPGRADES") ----
+            g.ui.ShowCodex();
+            yield return Wait(0.3f);
+            Check("codex lists all 13 weapons and 13 passives", g.ui.CodexOpen && g.ui.CodexWeapons == 13 && g.ui.CodexPassives == 13, $"{g.ui.CodexWeapons} weapons, {g.ui.CodexPassives} passives");
+            yield return Shot("10_codex");
+            g.ui.ScrollCodex(5000);
+            yield return Wait(0.2f);
+            yield return Shot("11_codex_cheatsheet");
+            g.ui.CloseCodex();
+            Check("codex closes", !g.ui.CodexOpen);
+
+            yield return WeaponPass();
+            yield return DevModePass();
+            yield return SectorPass();
+
             // ---- performance ----
             if (frameMs.Count > 0)
             {
@@ -261,6 +290,178 @@ namespace NeonBreach
             Finish();
         }
 
+        static readonly string[] WeaponIds = { "proj", "lightning", "pulse", "orb", "blade", "wisp", "frost", "mine", "beam", "scatter", "disc", "turret", "hole" };
+        static readonly string[] NewWeapons = { "blade", "wisp", "frost", "mine", "beam", "scatter", "disc", "turret", "hole" };
+
+        UpgradeDef Up(string id) => g.run.Upgrades.Find(u => u.id == id);
+
+        void SpawnRing(Run r, int n, float rad)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * Mathf.PI * 2 / n; r.MakeEnemy("hulk", r.player.x + Mathf.Cos(a) * rad, r.player.y + Mathf.Sin(a) * rad);
+                var e = r.enemies[r.enemies.Count - 1]; e.hp = e.maxhp = 400; // tough enough to walk all the way in, so contact weapons (mines, small black holes) get a turn
+            }
+        }
+
+        IEnumerator FeedEnemies(Run r, float gameSeconds)
+        {
+            float t0 = r.runTime, next = 0;
+            while (r.runTime - t0 < gameSeconds && g.state != Game.State.Over && g.run == r)
+            {
+                int real = 0; foreach (var e in r.enemies) if (!e.isProjectile) real++;
+                if (r.runTime >= next && real < 60) { SpawnRing(r, 12, 140 + Random.value * 80); next = r.runTime + 1.2f; }
+                yield return null;
+            }
+        }
+
+        /// <summary>Every one of the 13 weapons must actually damage enemies, before and after evolving.</summary>
+        IEnumerator WeaponPass()
+        {
+            Log("---- weapon pass: all 13 weapons ----");
+            Run.GodMode = true; autoPick = true; holdStill = true;
+            g.StartSectorForTest(0);
+            yield return Wait(0.3f);
+            var r = g.run;
+            foreach (var id in WeaponIds) if (id != "proj") Up(id).apply();
+            bool all = true; foreach (var id in WeaponIds) if (r.WeaponLevel(id) <= 0) all = false;
+            Check("all 13 weapons equipped at once", all);
+            yield return FeedEnemies(r, 25);
+            foreach (var id in WeaponIds)
+            {
+                r.dmgBy.TryGetValue(id, out var d);
+                Check($"weapon deals damage: {Up(id).name}", d > 0, $"{d:0} damage in 25 s");
+            }
+            yield return Shot("12_all_weapons");
+
+            // evolve the 9 later weapons (level 6) and check they still hit
+            var before = new Dictionary<string, float>(r.dmgBy);
+            foreach (var id in NewWeapons)
+            {
+                var u = Up(id); int guard = 0;
+                while (r.WeaponLevel(id) < Tuning.EvoNew && guard++ < 10) u.apply();
+                string lvl = u.lvl();
+                Check($"{u.name} evolves at level 6", r.WeaponLevel(id) >= Tuning.EvoNew && lvl.StartsWith(EvoName(id)), lvl);
+            }
+            yield return FeedEnemies(r, 15);
+            foreach (var id in NewWeapons)
+            {
+                r.dmgBy.TryGetValue(id, out var d); before.TryGetValue(id, out var b0);
+                Check($"evolved {Up(id).name} deals damage", d > b0, $"+{d - b0:0}");
+            }
+            yield return Shot("13_all_weapons_evolved");
+            Log($"weapon pass: {r.kills} kills, {r.enemies.Count} enemies alive, mesh vertices {g.neon.VertexCount}");
+            holdStill = false;
+            g.ToHub();
+            yield return Wait(0.3f);
+        }
+
+        static string EvoName(string id) => id switch
+        {
+            "blade" => "Ronin Halo", "wisp" => "Spirit Swarm", "frost" => "Absolute Zero", "mine" => "Cluster Field", "beam" => "Prism Storm",
+            "scatter" => "Flak Cannon", "disc" => "Storm Discs", "turret" => "War Platform", "hole" => "Event Horizon", _ => "?",
+        };
+
+        IEnumerator DevModePass()
+        {
+            Log("---- Dev Mode ----");
+            autoPick = false;
+            g.StartHardMode();
+            yield return Wait(0.3f);
+            Check("Dev Mode starts at Sector 6 (Crimson Wound) with 1300 cores and 25 level-ups", g.levelIndex == 5 && g.run.LV.name == "Crimson Wound"
+                && g.run.runCores == 1300 && g.run.pendingLevelUps == 25 && g.state == Game.State.LevelUp && g.run.level == 26,
+                $"sector {g.levelIndex + 1}, cores {g.run.runCores}, pending {g.run.pendingLevelUps}, state {g.state}");
+            yield return Shot("14_devmode_levelup");
+            autoPick = true;
+            yield return WaitUntil(() => g.state == Game.State.Play && g.run.pendingLevelUps == 0, 30);
+            int total = 0; foreach (var kv in g.run.pickCounts) total += kv.Value;
+            Check("Dev Mode: all 25 level-ups picked, then play continues", g.state == Game.State.Play && total >= 25, $"{total} picks");
+            yield return Wait(3f);
+            yield return Shot("15_devmode_play");
+            g.ToHub();
+            yield return Wait(0.3f);
+        }
+
+        /// <summary>Kit for the boss pass, so each fight is quick: strong evolved bolts, Tesla Storm, Overclock maxed.</summary>
+        void Kit(Run r)
+        {
+            r.stats.damage += 30;
+            for (int i = 0; i < 4; i++) Up("proj").apply();
+            for (int i = 0; i < 5; i++) Up("lightning").apply();
+            for (int i = 0; i < 7; i++) Up("cdr").apply();
+        }
+
+        /// <summary>Sectors 2-10 with God Mode: nodes broken, boss spawns, shows its attacks, takes damage, dies, the exit works, next sector.</summary>
+        IEnumerator SectorPass()
+        {
+            Log("---- sectors 2-10 (God Mode) ----");
+            swing = false;
+            Run.GodMode = true; autoPick = true; holdStill = false;
+            g.StartSectorForTest(1);
+            yield return Wait(0.3f);
+            Kit(g.run);
+            for (int i = 1; i < Levels.All.Length; i++)
+            {
+                var r = g.run; var lv = Levels.All[i]; string tag = $"S{i + 1} {lv.name}";
+                Check($"{tag}: sector starts", (g.state == Game.State.Play || g.state == Game.State.LevelUp) && r.levelIndex == i && r.LV == lv, $"state {g.state}, sector {r.levelIndex + 1}");
+                foreach (var n in r.nodes) n.hp = 0; // node hunting is covered by the full Sector 1 run
+                yield return WaitUntil(() => r.boss != null, 15);
+                var b = r.boss;
+                Check($"{tag}: boss {lv.bossKind} spawns with {lv.bossHp} HP", b != null && b.kind == lv.bossKind && Mathf.Approximately(b.maxhp, lv.bossHp));
+                if (b == null) { Log("  no boss, stopping the sector pass"); yield break; }
+
+                // watch its attacks for 8 s while it cannot be hurt, and take the boss screenshot
+                Run.TestBossInvulnerable = true;
+                float t0 = r.runTime; bool mech = false, shot = false, moved = false; int spits = 0; float coreHit = 0;
+                while (r.runTime - t0 < 8 && r.boss == b)
+                {
+                    foreach (var e in r.enemies) if (e.isProjectile) spits++;
+                    foreach (var c in b.cores) if (c.dead || c.hp < c.maxhp) coreHit++;
+                    mech |= b.kind switch
+                    {
+                        "twin" => spits > 0, "warden" => b.beams.Count > 0, "reaver" => b.charge > 0, "nexus" => b.phase != 0,
+                        "hivemind" => b.cores.Count == 3 && coreHit > 0, "architect" => b.walls.Count > 0, "mirror" => b.clones.Count > 0,
+                        "devourer" => b.growth > 0.1f && b.r > 70, "omega" => b.phase != 0, _ => spits > 0,
+                    };
+                    if (!moved && r.runTime - t0 > 6.3f) { moved = true; r.player.x = b.x; r.player.y = Mathf.Min(Tuning.WorldH - 20, b.y + 170); } // test only: put the boss in frame for its photo
+                    if (!shot && r.runTime - t0 > 6.6f) { shot = true; yield return Shot($"boss_{i + 1:00}_{b.kind}"); }
+                    yield return null;
+                }
+                Check($"{tag}: {b.kind} attack seen ({MechName(b.kind)})", mech);
+                Run.TestBossInvulnerable = false;
+
+                yield return WaitUntil(() => r.boss == null || r.boss.hp < r.boss.maxhp, 60);
+                Check($"{tag}: boss takes damage", r.boss == null || r.boss.hp < r.boss.maxhp, r.boss != null ? $"{r.boss.hp:0}/{r.boss.maxhp:0}" : "already down");
+                int coresBefore = r.runCores; float fightStart = r.runTime;
+                yield return WaitUntil(() => r.phase == "escape", 420); // the Devourer can take 3-4 min: its bombers soak up the auto-aimed shots
+                Check($"{tag}: boss destroyed, paid {lv.coreReward} cores", r.phase == "escape" && r.runCores >= coresBefore + lv.coreReward, $"fight {r.runTime - fightStart:0}s, level {r.level}");
+                yield return WaitUntil(() => g.state == Game.State.Win, 90);
+                bool last = i == Levels.All.Length - 1;
+                Check($"{tag}: exit reached, win screen", g.state == Game.State.Win && g.ui.win.activeSelf);
+                if (!last)
+                {
+                    Check($"{tag}: NEXT SECTOR offered", g.ui.NextShown);
+                    g.NextSector();
+                    yield return Wait(1.5f);
+                    Check($"{tag}: build carries into sector {i + 2}", g.run != r && g.run.stats.evoProj && g.run.level == r.level, $"level {g.run.level}");
+                }
+                else
+                {
+                    Check("final sector: BREACH SEALED, no next sector", g.ui.WinTitle == "BREACH SEALED" && !g.ui.NextShown, g.ui.WinTitle);
+                    yield return Shot("16_breach_sealed");
+                }
+            }
+            Run.GodMode = false;
+            g.ToHub();
+            yield return Wait(0.3f);
+        }
+
+        static string MechName(string k) => k switch
+        {
+            "twin" => "pinwheel spirals", "warden" => "laser sweep", "reaver" => "charge lunge", "nexus" => "phase change",
+            "hivemind" => "3 satellite cores", "architect" => "walls", "mirror" => "clones", "devourer" => "grows", "omega" => "phase change", _ => "shots",
+        };
+
         IEnumerator Wait(float t) { float e = 0; while (e < t) { e += Time.unscaledDeltaTime; yield return null; } }
 
         /// <summary>Waits (in game seconds) until cond is true, the run dies, or the timeout passes.</summary>
@@ -270,7 +471,7 @@ namespace NeonBreach
             while (!cond() && e < gameSeconds)
             {
                 e += Time.deltaTime;
-                if (e - lastLog > 20 && g.run != null) { lastLog = e; Log($"  ... {g.run.runTime:0}s level {g.run.level} kills {g.run.kills} hp {g.run.player.hp:0} phase {g.run.phase} state {g.state}"); }
+                if (e - lastLog > 20 && g.run != null) { lastLog = e; Log($"  ... {g.run.runTime:0}s level {g.run.level} kills {g.run.kills} hp {g.run.player.hp:0} phase {g.run.phase} state {g.state}" + (g.run.boss != null ? $" boss {g.run.boss.hp:0}/{g.run.boss.maxhp:0}" : "")); }
                 if (g.state == Game.State.Over && !cond()) { Log("  run ended in death while waiting"); break; }
                 yield return null;
             }

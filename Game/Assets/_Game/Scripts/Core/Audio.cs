@@ -20,6 +20,7 @@ namespace NeonBreach
         {
             src = host.AddComponent<AudioSource>();
             src.playOnAwake = false;
+            src.mute = AutoTest.Active; // hidden test: hard mute on top of AudioListener.volume = 0
             foreach (var c in Resources.LoadAll<AudioClip>("Sfx")) clips[c.name] = c;
         }
 
@@ -54,7 +55,7 @@ namespace NeonBreach
             return m;
         }
 
-        AudioSource Src() { var s = gameObject.AddComponent<AudioSource>(); s.loop = true; s.playOnAwake = false; s.volume = 0; return s; }
+        AudioSource Src() { var s = gameObject.AddComponent<AudioSource>(); s.loop = true; s.playOnAwake = false; s.volume = 0; s.mute = AutoTest.Active; return s; } // hidden test: hard mute
 
         public void StartMenu()
         {

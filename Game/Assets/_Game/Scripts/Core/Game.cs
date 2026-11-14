@@ -93,6 +93,7 @@ namespace NeonBreach
         // ======================= flow =======================
         public void StartRun()
         {
+            ui.CloseCodex();
             levelIndex = 0;
             Save.Data.runs++; Save.Write();
             StartLevel(null, 0);
@@ -150,9 +151,27 @@ namespace NeonBreach
             Save.Data.sectorsCleared++; Save.Data.bestKills = Mathf.Max(Save.Data.bestKills, run.kills); Save.Write();
             bool last = levelIndex >= Levels.All.Length - 1;
             bool canNext = !last && levelIndex + 1 < Levels.Playable;
-            string note = !last && !canNext ? "Sector " + (levelIndex + 2) + " (" + Levels.All[levelIndex + 1].name + ") is not ported to Unity yet." : "";
-            ui.ShowWin(last ? "BREACH SEALED" : "SECTOR CLEARED",
-                $"{run.LV.name} cleared  •  {run.kills} kills  •  Level {run.level}\n<color=#ffe14f>◆ {run.runCores} Data Cores this run</color>", canNext, note);
+            string stats = $"{run.LV.name} cleared  •  {run.kills} kills  •  Level {run.level}\n<color=#ffe14f>◆ {run.runCores} Data Cores this run</color>";
+            if (last) Bank(); // the final sector banks the run straight away, like the browser
+            ui.ShowWin(last ? "BREACH SEALED" : "SECTOR CLEARED", stats, canNext, last ? "All 10 sectors cleared. The grid is yours." : "");
+        }
+
+        /// <summary>DEV MODE (the browser's startHardMode): start at Sector 6 with 1300 cores and 25 level-ups to pick.</summary>
+        public void StartHardMode()
+        {
+            ui.CloseCodex();
+            levelIndex = 5;
+            StartLevel(null, 1300);
+            run.level = 26; run.xp = 0; run.xpNeeded = 200; // natural levelling continues after the granted picks
+            run.pendingLevelUps = 25;
+            OpenLevelUp();
+        }
+
+        /// <summary>Self-test only: start a fresh run directly in any sector.</summary>
+        public void StartSectorForTest(int index)
+        {
+            levelIndex = index;
+            StartLevel(null, 0);
         }
 
         void Death()
@@ -283,6 +302,11 @@ namespace NeonBreach
                     break;
                 case State.Hub:
                     if (ui.SettingsOpen && GameInput.PausePressed()) ui.CloseSettings();
+                    else if (ui.CodexOpen)
+                    {
+                        if (GameInput.PausePressed()) ui.CloseCodex();
+                        else ui.ScrollCodex(GameInput.Move.y * Time.unscaledDeltaTime * 900); // arrows / stick scroll the list
+                    }
                     break;
             }
         }

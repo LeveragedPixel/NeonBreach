@@ -28,8 +28,7 @@ namespace NeonBreach
         static string Pct(float v) => Mathf.RoundToInt(v * 100) + "%";
 
         /// <summary>
-        /// The browser game's UPGRADES list. Ported so far: the 4 starting weapons (Bolt Array, Chain Lightning,
-        /// Pulse Nova, Defense Drone) and every passive. The other 9 weapons come in a later batch.
+        /// The browser game's UPGRADES list: all 13 weapons and all 13 passives.
         /// </summary>
         void BuildUpgrades()
         {
@@ -53,6 +52,26 @@ namespace NeonBreach
                     apply = () => { stats.orbCount++; AddOrb(); if (stats.orbCount >= Tuning.EvoOrb && !stats.evoOrb) { stats.evoOrb = true; Evo("AEGIS ARRAY"); } },
                     dmg = () => (1 + stats.projLevel * 0.5f, 1 + stats.projLevel * 0.5f) },
 
+                // ---- the 9 later weapons (all evolve at level 6) ----
+                NewWpn("blade", "Orbital Blade", "A neon blade sweeps a wide arc around you, slicing what it passes.", "Ronin Halo", "Blade",
+                    () => stats.bladeLvl, () => stats.evoBlade, () => { stats.bladeLvl++; if (stats.bladeLvl >= Tuning.EvoNew && !stats.evoBlade) { stats.evoBlade = true; Evo("RONIN HALO"); } }, l => 2 + l * 1.2f),
+                NewWpn("wisp", "Homing Wisps", "Seeker sparks that curve toward enemies. More at higher levels.", "Spirit Swarm", "Wisp",
+                    () => stats.wispLvl, () => stats.evoWisp, () => { stats.wispLvl++; if (stats.wispLvl >= Tuning.EvoNew && !stats.evoWisp) { stats.evoWisp = true; Evo("SPIRIT SWARM"); } }, l => 2 + l * 1.0f),
+                NewWpn("frost", "Frost Field", "An aura that chills nearby enemies and slows enemy projectiles.", "Absolute Zero", "Frost",
+                    () => stats.frostLvl, () => stats.evoFrost, () => { stats.frostLvl++; if (stats.frostLvl >= Tuning.EvoNew && !stats.evoFrost) { stats.evoFrost = true; Evo("ABSOLUTE ZERO"); } }, l => 0.5f + l * 0.4f),
+                NewWpn("mine", "Mine Layer", "Drop proximity mines behind you as you move. Rewards kiting.", "Cluster Field", "Mine",
+                    () => stats.mineLvl, () => stats.evoMine, () => { stats.mineLvl++; if (stats.mineLvl >= Tuning.EvoNew && !stats.evoMine) { stats.evoMine = true; Evo("CLUSTER FIELD"); } }, l => 3 + l * 1.4f),
+                NewWpn("beam", "Beam Lance", "Pulses a short beam at enemies on a timer. More beams at Lv3/Lv5; spins at Lv5.", "Prism Storm", "",
+                    () => stats.beamLvl, () => stats.evoBeam, () => { stats.beamLvl++; if (stats.beamLvl >= Tuning.EvoNew && !stats.evoBeam) { stats.evoBeam = true; Evo("PRISM STORM"); } }, l => 2 + l * 0.8f),
+                NewWpn("scatter", "Scatter Burst", "A short-range shotgun spread in your facing direction. Levels add pellets + spread.", "Flak Cannon", "Scatter",
+                    () => stats.scatterLvl, () => stats.evoScatter, () => { stats.scatterLvl++; if (stats.scatterLvl >= Tuning.EvoNew && !stats.evoScatter) { stats.evoScatter = true; Evo("FLAK CANNON"); } }, l => 2 + l * 0.8f),
+                NewWpn("disc", "Boomerang Disc", "A glaive that flies out and returns, slicing both ways. Levels add discs.", "Storm Discs", "Disc",
+                    () => stats.discLvl, () => stats.evoDisc, () => { stats.discLvl++; if (stats.discLvl >= Tuning.EvoNew && !stats.evoDisc) { stats.evoDisc = true; Evo("STORM DISCS"); } }, l => 2 + l * 0.7f),
+                NewWpn("turret", "Turret Drone", "Deploy auto-turrets that fire at enemies before expiring. Levels deploy more.", "War Platform", "Turret",
+                    () => stats.turretLvl, () => stats.evoTurret, () => { stats.turretLvl++; if (stats.turretLvl >= Tuning.EvoNew && !stats.evoTurret) { stats.evoTurret = true; Evo("WAR PLATFORM"); } }, l => 2 + l),
+                NewWpn("hole", "Black Hole", "Spawns a singularity that pulls in and crushes nearby enemies. Levels grow its reach.", "Event Horizon", "Hole",
+                    () => stats.holeLvl, () => stats.evoHole, () => { stats.holeLvl++; if (stats.holeLvl >= Tuning.EvoNew && !stats.evoHole) { stats.evoHole = true; Evo("EVENT HORIZON"); } }, l => 1 + l * 0.5f),
+
                 // ---- passives ----
                 new UpgradeDef { id = "damage", name = "Weapon Power", kind = "pas", desc = "All weapons hit harder.",
                     lvl = () => $"Dmg: {stats.damage} > {stats.damage + 1}", apply = () => stats.damage++ },
@@ -60,9 +79,9 @@ namespace NeonBreach
                     lvl = () => stats.crit >= 0.6f ? "MAXED" : $"Crit: {Pct(stats.crit)} > {Pct(stats.crit + 0.08f)}", cap = () => stats.crit >= 0.6f, apply = () => stats.crit = Mathf.Min(0.6f, stats.crit + 0.08f) },
                 new UpgradeDef { id = "cdr", name = "Overclock", kind = "pas", desc = "All weapons fire faster.",
                     lvl = () => stats.cdr <= 0.5f ? "MAXED" : $"Rate: {Pct(1 - stats.cdr)} > {Pct(1 - stats.cdr * 0.9f)}", cap = () => stats.cdr <= 0.5f, apply = () => stats.cdr = Mathf.Max(0.5f, stats.cdr * 0.9f) },
-                new UpgradeDef { id = "area", name = "Amplitude", kind = "pas", desc = "Bigger Pulse Nova radius.",
+                new UpgradeDef { id = "area", name = "Amplitude", kind = "pas", desc = "Bigger blast, blade, frost, and pulse radius.",
                     lvl = () => stats.area >= 2 ? "MAXED" : $"Area: {Pct(stats.area)} > {Pct(stats.area + 0.15f)}", cap = () => stats.area >= 2, apply = () => stats.area = Mathf.Min(2, stats.area + 0.15f) },
-                new UpgradeDef { id = "pspeed", name = "Muzzle Velocity", kind = "pas", desc = "Bolts travel faster.",
+                new UpgradeDef { id = "pspeed", name = "Muzzle Velocity", kind = "pas", desc = "Bolts and shots travel faster.",
                     lvl = () => stats.projSpeed >= 2 ? "MAXED" : $"Speed: {Pct(stats.projSpeed)} > {Pct(stats.projSpeed + 0.2f)}", cap = () => stats.projSpeed >= 2, apply = () => stats.projSpeed = Mathf.Min(2, stats.projSpeed + 0.2f) },
                 new UpgradeDef { id = "xp", name = "Data Sync", kind = "pas", desc = "Gain more XP from every pickup.",
                     lvl = () => stats.xpGain >= 2 ? "MAXED" : $"XP: {Pct(stats.xpGain)} > {Pct(stats.xpGain + 0.2f)}", cap = () => stats.xpGain >= 2, apply = () => stats.xpGain = Mathf.Min(2, stats.xpGain + 0.2f) },
@@ -83,14 +102,26 @@ namespace NeonBreach
             };
         }
 
-        bool IsOwned(UpgradeDef u) => u.id switch
+        /// <summary>One of the 9 later weapons: same card text pattern and per-hit damage formula as the browser (weaponDmg).</summary>
+        UpgradeDef NewWpn(string id, string name, string desc, string evoName, string label, Func<int> lv, Func<bool> evo, Action apply, Func<int, float> dmgAt)
         {
-            "lightning" => stats.lightningLvl > 0,
-            "pulse" => stats.pulseLvl > 0,
-            "orb" => stats.orbCount > 0,
-            "proj" => true,
-            _ => false,
+            string pre = label.Length > 0 ? label + " " : "";
+            return new UpgradeDef
+            {
+                id = id, name = name, kind = "wpn", desc = desc, apply = apply,
+                lvl = () => { int l = lv(); return evo() ? $"{evoName} Lv {l} > {l + 1}" : l == 0 ? "Unlock" : l >= Tuning.EvoNew ? "EVOLVE > " + evoName : $"{pre}Lv {l} > {l + 1}"; },
+                dmg = () => (Mathf.Round(dmgAt(lv()) * 10) / 10f, Mathf.Round(dmgAt(lv() + 1) * 10) / 10f),
+            };
+        }
+
+        public int WeaponLevel(string id) => id switch
+        {
+            "proj" => stats.projLevel, "lightning" => stats.lightningLvl, "pulse" => stats.pulseLvl, "orb" => stats.orbCount,
+            "blade" => stats.bladeLvl, "wisp" => stats.wispLvl, "frost" => stats.frostLvl, "mine" => stats.mineLvl, "beam" => stats.beamLvl,
+            "scatter" => stats.scatterLvl, "disc" => stats.discLvl, "turret" => stats.turretLvl, "hole" => stats.holeLvl, _ => 0,
         };
+
+        bool IsOwned(UpgradeDef u) => u.kind == "wpn" && (u.id == "proj" || WeaponLevel(u.id) > 0);
 
         /// <summary>3 different upgrades, weighted: owned weapons x3, new weapons x2, passives x1 (drawUpgradeCards).</summary>
         public List<UpgradeDef> RollCards()

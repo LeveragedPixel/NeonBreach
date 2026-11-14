@@ -109,6 +109,20 @@ namespace NeonBreach
 
         public void Ring(float x, float y, float r, float w, Color c) => StrokePoly(x, y, r, Segs(r), 0, c, w);
 
+        /// <summary>Filled circle with a three-stop radial gradient (centre, half radius, rim), like a canvas radial gradient.</summary>
+        public void RadialFill(float x, float y, float r, Color c0, Color c1, Color c2)
+        {
+            int n = Segs(r), ctr = V(x, y, c0), mid = verts.Count;
+            for (int i = 0; i < n; i++) { float a = i * Mathf.PI * 2 / n; V(x + Mathf.Cos(a) * r * 0.5f, y + Mathf.Sin(a) * r * 0.5f, c1); }
+            int rim = verts.Count;
+            for (int i = 0; i < n; i++) { float a = i * Mathf.PI * 2 / n; V(x + Mathf.Cos(a) * r, y + Mathf.Sin(a) * r, c2); }
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                T(ctr, mid + i, mid + j); T(mid + i, rim + i, rim + j); T(mid + i, rim + j, mid + j);
+            }
+        }
+
         public void Arc(float x, float y, float r, float w, float a0, float a1, Color c)
         {
             if (a1 < a0) return;

@@ -61,7 +61,8 @@ namespace NeonBreach
             BuildOver();
             BuildWin();
             BuildSettings();
-            fade = UIKit.Panel(root, Pal.Bg, "Fade"); fade.rectTransform.Fill(); fade.raycastTarget = false; fade.color = Pal.A(Pal.Bg, 0);
+            BuildCodex();
+            fade =UIKit.Panel(root, Pal.Bg, "Fade"); fade.rectTransform.Fill(); fade.raycastTarget = false; fade.color = Pal.A(Pal.Bg, 0);
         }
 
         GameObject Overlay(string name, float alpha = 0.92f)
@@ -113,16 +114,18 @@ namespace NeonBreach
 
             var enter = UIKit.Button(h, "ENTER THE GRID", 19, () => game.StartRun(), true); enter.rect.Place(0.5f, 0.5f, -150, 80, 270, 58);
             chestBtn = UIKit.Button(h, "OPEN DATA CHEST — 20 ◆", 18, () => game.OpenChest()); chestBtn.rect.Place(0.5f, 0.5f, 165, 80, 320, 58);
-            var set = UIKit.Button(h, "SETTINGS", 14, () => ShowSettings(hub)); set.rect.Place(0.5f, 0.5f, -150, 18, 200, 40);
-            godBtn = UIKit.Button(h, "DEV: GOD MODE — OFF", 14, () => game.ToggleGod(), false, Pal.Red); godBtn.rect.Place(0.5f, 0.5f, 120, 18, 290, 40);
+            UIKit.Button(h, "VIEW UPGRADES", 14, ShowCodex).rect.Place(0.5f, 0.5f, -205, 18, 200, 40);
+            var set = UIKit.Button(h, "SETTINGS", 14, () => ShowSettings(hub)); set.rect.Place(0.5f, 0.5f, 0, 18, 170, 40);
+            UIKit.Button(h, "DEV MODE", 14, () => game.StartHardMode(), false, Pal.Red).rect.Place(0.5f, 0.5f, 195, 18, 180, 40);
+            godBtn = UIKit.Button(h, "DEV: GOD MODE — OFF", 14, () => game.ToggleGod(), false, Pal.Red); godBtn.rect.Place(0.5f, 0.5f, 0, -32, 290, 40);
             godT = godBtn.text;
-            chestResult = UIKit.Label(h, "", 16, Pal.Green, TextAnchor.MiddleCenter, false, true); chestResult.rectTransform.Place(0.5f, 0.5f, 0, -36, 900, 26);
-            var ph = UIKit.Label(h, "P E R M A N E N T   U P G R A D E S", 13, Pal.CyanLight, TextAnchor.MiddleCenter, true); ph.rectTransform.Place(0.5f, 0.5f, 0, -82, 600, 20);
-            perkRow = UIKit.Rect(h, "Perks").Place(0.5f, 0.5f, 0, -118, 1100, 36);
-            var ctrls = UIKit.Label(h, "WASD / ARROWS — MOVE   ·   SPACE — DASH   ·   ESC — PAUSE   ·   GAMEPAD WORKS TOO\nCollect ◆ Data Cores in runs · spend them on permanent upgrades · clear sectors to go deeper", 13, new Color(0.38f, 0.42f, 0.5f));
-            ctrls.rectTransform.Place(0.5f, 0.5f, 0, -190, 1000, 44);
-            statsLine = UIKit.Label(h, "", 12, new Color(0.3f, 0.35f, 0.47f)); statsLine.rectTransform.Place(0.5f, 0.5f, 0, -236, 800, 20);
-            var ver = UIKit.Label(h, "Unity version 0.1  ·  Sector 1 of 10 ported", 11, new Color(0.23f, 0.27f, 0.38f)); ver.rectTransform.Place(0.5f, 0, 0, 14, 600, 18);
+            chestResult = UIKit.Label(h, "", 16, Pal.Green, TextAnchor.MiddleCenter, false, true); chestResult.rectTransform.Place(0.5f, 0.5f, 0, -76, 900, 26);
+            var ph = UIKit.Label(h, "P E R M A N E N T   U P G R A D E S", 13, Pal.CyanLight, TextAnchor.MiddleCenter, true); ph.rectTransform.Place(0.5f, 0.5f, 0, -112, 600, 20);
+            perkRow = UIKit.Rect(h, "Perks").Place(0.5f, 0.5f, 0, -146, 1100, 36);
+            var ctrls = UIKit.Label(h, "WASD / ARROWS — MOVE   ·   SPACE — DASH   ·   ESC — PAUSE   ·   GAMEPAD WORKS TOO\nCollect ◆ Data Cores in runs · spend them on permanent upgrades · clear sectors to go deeper\nDEV MODE starts at Sector 6 with 1300 cores and 25 level-ups (for testing)", 13, new Color(0.38f, 0.42f, 0.5f));
+            ctrls.rectTransform.Place(0.5f, 0.5f, 0, -214, 1000, 64);
+            statsLine = UIKit.Label(h, "", 12, new Color(0.3f, 0.35f, 0.47f)); statsLine.rectTransform.Place(0.5f, 0.5f, 0, -266, 800, 20);
+            var ver = UIKit.Label(h, "Unity version 0.2  ·  all 10 sectors", 11, new Color(0.23f, 0.27f, 0.38f)); ver.rectTransform.Place(0.5f, 0, 0, 14, 600, 18);
             hub.SetActive(false);
         }
 
@@ -354,6 +357,9 @@ namespace NeonBreach
 
         public void ShowOver(string html) { over.SetActive(true); overStats.text = html; }
 
+        public bool NextShown => nextBtn.rect.gameObject.activeSelf;
+        public string WinTitle => winTitle.text;
+
         public void ShowWin(string title, string stats, bool canNext, string note)
         {
             win.SetActive(true); winTitle.text = title; winStats.text = stats;
@@ -379,9 +385,106 @@ namespace NeonBreach
         public void CloseSettings() { settings.SetActive(false); Save.Write(); }
         public bool SettingsOpen => settings.activeSelf;
 
+        // ======================= CODEX ("VIEW UPGRADES") =======================
+        public GameObject codex; RectTransform codexContent, codexViewport;
+        public int CodexWeapons, CodexPassives;
+
+        static readonly (string id, string name, string text)[] CheatSheet =
+        {
+            ("damage", "Weapon Power", "ALL weapons hit harder (+ drone damage)"),
+            ("crit", "Targeting", "Crit chance for ALL weapons"),
+            ("cdr", "Overclock", "Faster fire/pulse rate for ALL timed weapons (beam, pulse, mines, discs, turrets, wisps…)"),
+            ("area", "Amplitude", "Bigger area weapons: Pulse Nova, Frost Field, Black Hole, Beam width, Orbital Blade"),
+            ("pspeed", "Muzzle Velocity", "Faster projectiles: Bolt Array, Scatter, Turret shots"),
+            ("magnet", "Tractor Field", "Wider XP/pickup magnet (utility)"),
+            ("xp", "Data Sync", "More XP per gem (utility)"),
+            ("luck", "Fortune", "Better drop luck (utility)"),
+            ("speed", "Servo Boost", "Player move speed (defense/mobility)"),
+            ("armor", "Plating / Deflector", "Damage reduction / dodge (survivability)"),
+        };
+
+        /// <summary>The browser's openCodex(): every weapon and passive you can find in a run, plus the cheat sheet.</summary>
+        void BuildCodex()
+        {
+            codex = Overlay("Codex", 1f); var c = codex.transform;
+            var t = UIKit.Label(c, "ARSENAL", 30, Pal.CyanLight, TextAnchor.MiddleCenter, true, true); t.rectTransform.Place(0.5f, 1, 0, -30, 600, 40);
+            var sub = UIKit.Label(c, "Everything you can find in a run   ·   scroll with the mouse wheel, arrows or stick", 12, Pal.Dim); sub.rectTransform.Place(0.5f, 1, 0, -66, 800, 20);
+            // scrolling viewport
+            codexViewport = UIKit.Rect(c, "Viewport"); codexViewport.anchorMin = new Vector2(0.5f, 0); codexViewport.anchorMax = new Vector2(0.5f, 1);
+            codexViewport.sizeDelta = new Vector2(1140, 0); codexViewport.offsetMin = new Vector2(-570, 80); codexViewport.offsetMax = new Vector2(570, -84);
+            var vpImg = codexViewport.gameObject.AddComponent<Image>(); vpImg.color = new Color(0, 0, 0, 0.01f); // catches the mouse wheel
+            codexViewport.gameObject.AddComponent<RectMask2D>();
+            codexContent = UIKit.Rect(codexViewport, "Content");
+            codexContent.anchorMin = new Vector2(0, 1); codexContent.anchorMax = new Vector2(1, 1); codexContent.pivot = new Vector2(0.5f, 1);
+            codexContent.anchoredPosition = Vector2.zero;
+            var sr = codexViewport.gameObject.AddComponent<ScrollRect>();
+            sr.viewport = codexViewport; sr.content = codexContent; sr.horizontal = false; sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped; sr.scrollSensitivity = 40; sr.inertia = false;
+
+            var ups = new Run(0, 0).Upgrades; // only names / descriptions are read here
+            float y = 0;
+            y = CodexSection(ups, "wpn", "WEAPONS — evolve at max level", Pal.CyanLight, "WEAPON", y, out CodexWeapons);
+            y = CodexSection(ups, "pas", "PASSIVES — stat boosts", new Color(1f, 0.85f, 0.42f), "PASSIVE", y, out CodexPassives);
+            var sh = UIKit.Label(codexContent, "CHEAT SHEET — what buffs affect what", 13, new Color(0.63f, 1f, 0.81f), TextAnchor.MiddleCenter, true);
+            sh.rectTransform.Place(0.5f, 1, 0, -(y + 22), 800, 22); y += 44;
+            float boxH = CheatSheet.Length * 26 + 20;
+            var box = UIKit.Rect(codexContent, "Sheet").Place(0.5f, 1, 0, -y, 760, boxH);
+            var bf = box.gameObject.AddComponent<Frame>(); bf.fill = new Color(0.063f, 0.094f, 0.153f, 0.9f); bf.border = Pal.CardEdge; bf.borderWidth = 1; bf.cut = 10; bf.raycastTarget = false;
+            for (int i = 0; i < CheatSheet.Length; i++)
+            {
+                var (id, name, text) = CheatSheet[i];
+                var ic = UIKit.Rect(box, "Icon").Place(0, 1, 26, -(13 + i * 26), 18, 18).gameObject.AddComponent<ShapeGraphic>(); ic.raycastTarget = false;
+                var col = Icons.ColorFor(id); ic.build = b => Icons.Draw(b, id, col, 1.6f); ic.material = UIKit.GlowMat;
+                var l = UIKit.Label(box, $"<b><color=#ffd86c>{name}</color></b>  <color=#9aa4ba>— {text}</color>", 12, Pal.Text, TextAnchor.MiddleLeft);
+                l.rectTransform.Place(0, 1, 46, -(22 + i * 26), 690, 24); l.rectTransform.pivot = new Vector2(0, 0.5f);
+            }
+            y += boxH + 20;
+            codexContent.sizeDelta = new Vector2(0, y);
+            UIKit.Button(c, "CLOSE", 16, CloseCodex, true).rect.Place(0.5f, 0, 0, 40, 200, 46);
+        }
+
+        float CodexSection(List<UpgradeDef> ups, string kind, string title, Color col, string tag, float y, out int count)
+        {
+            var h = UIKit.Label(codexContent, title, 13, col, TextAnchor.MiddleCenter, true); h.rectTransform.Place(0.5f, 1, 0, -(y + 18), 800, 22);
+            y += 40;
+            const int perRow = 5; const float cw = 214, ch = 106, gap = 10;
+            count = 0;
+            foreach (var u in ups)
+            {
+                if (u.kind != kind) continue;
+                int row = count / perRow, colI = count % perRow; count++;
+                float x = (colI - (perRow - 1) / 2f) * (cw + gap);
+                var card = UIKit.Rect(codexContent, "Card " + u.id).Place(0.5f, 1, x, -(y + row * (ch + gap)), cw, ch); // Place pivots on the top edge
+                var f = card.gameObject.AddComponent<Frame>(); f.fill = new Color(0.063f, 0.094f, 0.153f, 0.9f); f.border = Pal.CardEdge; f.borderWidth = 1; f.cut = 10; f.raycastTarget = false;
+                string id = u.id; var ic = Icons.ColorFor(id);
+                var icon = UIKit.Rect(card, "Icon").Place(0, 1, 12, -8, 28, 28).gameObject.AddComponent<ShapeGraphic>(); icon.raycastTarget = false;
+                icon.build = b => Icons.Draw(b, id, ic, 2.2f); icon.material = UIKit.GlowMat;
+                var n = UIKit.Label(card, u.name, 14, new Color(0.92f, 0.96f, 1f), TextAnchor.MiddleLeft, true); n.rectTransform.Place(0, 1, 44, -22, 126, 22); n.rectTransform.pivot = new Vector2(0, 0.5f);
+                var tg = UIKit.Label(card, tag, 9, col, TextAnchor.MiddleRight, true); tg.rectTransform.Place(1, 1, -10, -22, 60, 16); tg.rectTransform.pivot = new Vector2(1, 0.5f);
+                var d = UIKit.Label(card, u.desc, 11, new Color(0.6f, 0.64f, 0.73f), TextAnchor.UpperLeft); d.rectTransform.Place(0.5f, 1, 0, -42, cw - 24, 56);
+            }
+            int rows = (count + perRow - 1) / perRow;
+            return y + rows * (ch + gap) + 22;
+        }
+
+        public void ShowCodex()
+        {
+            codex.SetActive(true); codex.transform.SetAsLastSibling(); fade.transform.SetAsLastSibling();
+            codexContent.anchoredPosition = Vector2.zero;
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+        public void CloseCodex() { if (codex != null) codex.SetActive(false); }
+        public bool CodexOpen => codex != null && codex.activeSelf;
+        public void ScrollCodex(float dy)
+        {
+            if (Mathf.Abs(dy) < 0.001f) return;
+            float max = Mathf.Max(0, codexContent.rect.height - codexViewport.rect.height);
+            codexContent.anchoredPosition = new Vector2(0, Mathf.Clamp(codexContent.anchoredPosition.y + dy, 0, max));
+        }
+
         void HideAll()
         {
-            foreach (var g in new[] { hub, levelup, pause, over, win, settings }) g.SetActive(false);
+            foreach (var g in new[] { hub, levelup, pause, over, win, settings, codex }) g.SetActive(false);
         }
     }
 }

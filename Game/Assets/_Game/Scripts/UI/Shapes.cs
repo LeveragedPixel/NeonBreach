@@ -75,6 +75,17 @@ namespace NeonBreach
         {
             for (int i = 0; i + 3 < xy.Length; i += 2) Line(xy[i], xy[i + 1], xy[i + 2], xy[i + 3], w, c);
         }
+
+        /// <summary>Part of a circle from angle a0 to a1 (radians, counter-clockwise), drawn as short lines.</summary>
+        public void Arc(float x, float y, float rad, float w, float a0, float a1, Color c)
+        {
+            const int n = 14;
+            for (int i = 0; i < n; i++)
+            {
+                float t0 = Mathf.Lerp(a0, a1, i / (float)n), t1 = Mathf.Lerp(a0, a1, (i + 1) / (float)n);
+                Line(x + Mathf.Cos(t0) * rad, y + Mathf.Sin(t0) * rad, x + Mathf.Cos(t1) * rad, y + Mathf.Sin(t1) * rad, w, c);
+            }
+        }
     }
 
     /// <summary>Neon icons for upgrades and perks, drawn from shapes (emoji do not render in Unity's text).</summary>
@@ -88,6 +99,8 @@ namespace NeonBreach
             "speed" or "p_speed" => Pal.Green, "armor" => Pal.BruteIn, "deflect" => Pal.Ice,
             "maxhp" or "p_hp" => Pal.Green, "regen" => Pal.Green,
             "u_light" => Pal.Gold, "u_orb" => Pal.Drone, "u_pulse" => Pal.PulseCol,
+            "blade" => Pal.Blade, "wisp" => Pal.Wisp, "frost" => Pal.Frost, "mine" => Pal.Drone, "beam" => Pal.Ice,
+            "scatter" => Pal.Orange, "disc" => Pal.Ice, "turret" => Pal.Drone, "hole" => Pal.Hole,
             _ => Pal.CyanLight,
         };
 
@@ -131,6 +144,38 @@ namespace NeonBreach
                     b.Box(-0.18f, -0.7f, 0.36f, 1.4f, c); b.Box(-0.7f, -0.18f, 1.4f, 0.36f, c); break;
                 case "regen":
                     b.Box(-0.12f, -0.5f, 0.24f, 1.0f, c); b.Box(-0.5f, -0.12f, 1.0f, 0.24f, c); b.Ring(0, 0, 0.85f, w * 0.6f, Pal.A(c, 0.6f)); break;
+                case "blade": // sweeping arc with the blade tip
+                    b.Circle(0, 0, 0.14f, Pal.A(c, 0.6f)); b.Arc(0, 0, 0.72f, w * 1.3f, 0.2f, 2.2f, c); b.Circle(Mathf.Cos(2.2f) * 0.72f, Mathf.Sin(2.2f) * 0.72f, 0.2f, c);
+                    b.Arc(0, 0, 0.72f, w * 0.6f, 3.4f, 4.4f, Pal.A(c, 0.5f)); break;
+                case "wisp": // two seekers curving in
+                    b.Arc(-0.2f, -0.9f, 0.9f, w * 0.6f, 1.6f, 2.6f, Pal.A(c, 0.5f)); b.Poly(0.15f, 0.35f, 0.3f, 4, 0, c, null); b.Circle(0.15f, 0.35f, 0.1f, Color.white);
+                    b.Poly(-0.45f, -0.4f, 0.22f, 4, 0, c, null); break;
+                case "frost": // snowflake
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3 + Mathf.PI / 2, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                        b.Line(0, 0, ca * 0.85f, sa * 0.85f, w, c);
+                        float px = ca * 0.55f, py = sa * 0.55f; // little V near each tip
+                        b.Line(px, py, px + Mathf.Cos(a + 0.7f) * 0.25f, py + Mathf.Sin(a + 0.7f) * 0.25f, w * 0.6f, c);
+                        b.Line(px, py, px + Mathf.Cos(a - 0.7f) * 0.25f, py + Mathf.Sin(a - 0.7f) * 0.25f, w * 0.6f, c);
+                    }
+                    break;
+                case "mine": // armed triangle mine with a blast ring
+                    b.Ring(0, 0, 0.85f, w * 0.5f, Pal.A(c, 0.45f)); b.Poly(0, 0, 0.5f, 3, Mathf.PI / 2, dim * 2, Color.white, w * 0.8f); b.Circle(0, 0, 0.14f, c); break;
+                case "beam": // lance from the ship out to a bright tip
+                    b.Line(-0.75f, -0.75f, 0.7f, 0.7f, w * 2.2f, Pal.A(c, 0.6f)); b.Line(-0.75f, -0.75f, 0.7f, 0.7f, w * 0.8f, Color.white);
+                    b.Circle(0.7f, 0.7f, 0.16f, Color.white); b.Circle(-0.75f, -0.75f, 0.14f, c); break;
+                case "scatter": // pellets fanning out
+                    for (int i = -2; i <= 2; i++) { float a = i * 0.28f; b.Line(-0.8f, 0, -0.8f + Mathf.Cos(a) * 1.55f, Mathf.Sin(a) * 1.55f, w * 0.7f, i == 0 ? c : Pal.A(c, 0.7f)); b.Circle(-0.8f + Mathf.Cos(a) * 1.6f, Mathf.Sin(a) * 1.6f, 0.1f, c); }
+                    break;
+                case "disc": // spinning glaive (two arcs)
+                    b.Arc(0, 0, 0.6f, w * 1.2f, 0.4f, Mathf.PI - 0.4f, c); b.Arc(0, 0, 0.6f, w * 1.2f, Mathf.PI + 0.4f, Mathf.PI * 2 - 0.4f, c);
+                    b.Circle(0, 0, 0.12f, Pal.A(c, 0.6f)); break;
+                case "turret": // diamond turret with a barrel
+                    b.Poly(0, -0.15f, 0.55f, 4, 0, Pal.TurretIn, c, w); b.Circle(0, -0.15f, 0.15f, Pal.Ice); b.Line(0, -0.15f, 0.55f, 0.6f, w, c); break;
+                case "hole": // singularity: dark centre in fading rings
+                    b.Circle(0, 0, 0.85f, Pal.A(c, 0.18f)); b.Circle(0, 0, 0.55f, Pal.A(c, 0.35f)); b.Ring(0, 0, 0.62f, w * 0.7f, Pal.HoleRim);
+                    b.Circle(0, 0, 0.28f, Pal.HoleCore); b.Ring(0, 0, 0.28f, w * 0.5f, c); break;
                 default:
                     b.Poly(0, 0, 0.7f, 6, 0, dim, c, w); break;
             }

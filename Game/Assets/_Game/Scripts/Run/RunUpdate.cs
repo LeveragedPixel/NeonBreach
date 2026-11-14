@@ -9,7 +9,7 @@ namespace NeonBreach
         /// <summary>One simulation step (the browser's update(dt)). dt is already clamped to 0.05 by the caller.</summary>
         public void Update(float dt)
         {
-            runTime += dt;
+            runTime += dt; snapUsed = 0;
             // ---- movement ----
             var mv = GameInput.Move;
             float dx = mv.x, dy = mv.y;
@@ -53,9 +53,13 @@ namespace NeonBreach
             fireTimer -= dt; if (fireTimer <= 0) { FireVolley(); fireTimer = Tuning.FireInterval * stats.cdr; }
             if (stats.lightningLvl > 0) { lightningTimer -= dt; if (lightningTimer <= 0) { FireLightning(); lightningTimer = (stats.evoLight ? 0.35f : Mathf.Max(0.5f, 1.3f - stats.lightningLvl * 0.1f)) * stats.cdr; } }
             if (stats.pulseLvl > 0) { pulseTimer -= dt; if (pulseTimer <= 0) { FirePulse(); pulseTimer = (stats.evoPulse ? 1.2f : Mathf.Max(1.4f, 3.0f - stats.pulseLvl * 0.25f)) * stats.cdr; } }
+            if (stats.wispLvl > 0) { wispTimer -= dt; if (wispTimer <= 0) { FireWisp(); wispTimer = Mathf.Max(0.6f, 1.6f - stats.wispLvl * 0.12f) * stats.cdr; } }
+            UpdateBlade(dt); UpdateWisps(dt); UpdateFrost(dt); UpdateMines(dt);
+            UpdateLances(dt); UpdateScatter(dt); UpdateDiscs(dt); UpdateTurrets(dt); UpdateHoles(dt);
             foreach (var e in enemies) if (e.chill > 0) e.chill -= dt;
 
             // ---- defense drones ----
+            src = "orb";
             foreach (var o in orbs)
             {
                 o.ang += dt * 2.6f;
@@ -149,7 +153,7 @@ namespace NeonBreach
                     if (e.hp > 0 && Dist(e.x, e.y, b.x, b.y) < e.r + b.r)
                     {
                         if (b.pierce > 0) { b.hitSet ??= new HashSet<Target>(); if (b.hitSet.Contains(e)) continue; b.hitSet.Add(e); }
-                        var (d, crit) = RollDmg(b.dmg);
+                        var (d, crit) = RollDmg(b.dmg); src = b.src;
                         HurtEnemy(e, d, crit ? Color.white : Pal.Ice); Burst(b.x, b.y, Pal.Ice, crit ? 7 : 4); if (crit) Sfx.Play("crit");
                         CheckKill(e);
                         if (b.pierce > 0) { b.pierce--; if (b.pierce < 0) b.life = 0; }

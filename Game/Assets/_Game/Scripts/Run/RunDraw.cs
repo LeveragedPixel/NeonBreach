@@ -58,6 +58,7 @@ namespace NeonBreach
 
             foreach (var p in pulses) { g.Alpha = Mathf.Max(0, p.life * 1.6f); g.Ring(p.x, p.y, p.r, 4, Neon.Glow(Pal.PulseCol, 18)); }
             g.Alpha = 1;
+            DrawWeapons(g, t);
 
             // pickups
             foreach (var pk in pickups)
@@ -106,16 +107,7 @@ namespace NeonBreach
 
             foreach (var e in enemies) DrawEnemy(g, e, t);
 
-            if (boss != null)
-            {
-                float p = 0.6f + Mathf.Sin(t * 1000 / 200) * 0.15f;
-                // HIVE CORE body
-                g.Poly(boss.x, boss.y, boss.r, 8, boss.spin * 0.3f, new Color(0.63f, 0.24f, 0.86f, 0.15f * p + 0.1f), LV.wall, 28, 3);
-                g.Poly(boss.x, boss.y, boss.r * 0.5f, 8, -boss.spin, null, LV.accent2, 28, 3);
-                // health bar
-                g.Rect(boss.x - 52, boss.y - boss.r - 20, 104, 8, new Color(0.19f, 0.06f, 0.13f));
-                g.Rect(boss.x - 52, boss.y - boss.r - 20, 104 * Mathf.Clamp01(boss.hp / boss.maxhp), 8, Neon.Glow(LV.wall, 10));
-            }
+            if (boss != null) DrawBoss(g, t);
 
             foreach (var o in orbs)
             {

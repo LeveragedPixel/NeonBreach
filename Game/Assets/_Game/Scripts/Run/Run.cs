@@ -52,6 +52,11 @@ namespace NeonBreach
         public float clock; // always-running time for animations (the browser's performance.now()/1000)
 
         public static bool GodMode; // DEV: blocks all damage (the hub's God Mode toggle)
+        public static bool TestBossInvulnerable; // hidden self-test only: keeps a boss alive long enough to see its attacks
+
+        // damage dealt per weapon (the self-test checks every weapon actually hurts things)
+        public string src = "";
+        public readonly Dictionary<string, float> dmgBy = new();
 
         public Run(int levelIndex, int runCores)
         {
@@ -66,7 +71,7 @@ namespace NeonBreach
         {
             player = new Player { x = 200, y = Tuning.WorldH / 2, r = Tuning.PlayerR, speed = Tuning.PlayerSpeed, hp = Tuning.PlayerMaxHp, maxhp = Tuning.PlayerMaxHp };
             enemies.Clear(); gems.Clear(); bullets.Clear(); particles.Clear(); orbs.Clear(); boss = null; floaters.Clear();
-            arcs.Clear(); pulses.Clear(); trail.Clear(); pickups.Clear();
+            arcs.Clear(); pulses.Clear(); trail.Clear(); pickups.Clear(); ResetWeapons(); dmgBy.Clear();
             kills = 0; runTime = 0; spawnTimer = 0; fireTimer = 0; gameOver = false; won = false;
             dashCd = 0; dashTime = 0; dashDir = new Vector2(1, 0); iFrames = 0; moveAng = 0;
             level = 1; xp = 0; xpNeeded = 8; shake = 0; hitFlash = 0; dmgVig = 0; pendingLevelUps = 0; pickCounts.Clear();
@@ -140,8 +145,28 @@ namespace NeonBreach
         public void HurtEnemy(Target e, float amt, Color c)
         {
             if (e is Enemy en && en.shielded && !en.shields) amt *= 0.4f;
-            e.hp -= amt;
+            // hivemind: satellite cores take damage; the main boss is shielded until all cores are down
+            if (e is BossCore core)
+            {
+                if (core.dead) return;
+                core.hp -= amt; Track(amt); FloatNum(core.x, core.y - core.r, Mathf.Round(amt).ToString(), c, false);
+                if (core.hp <= 0) { core.dead = true; core.reviveT = 6; Burst(core.x, core.y, Pal.Red, 24); AddShake(5); }
+                return;
+            }
+            if (e == boss && boss.kind == "hivemind" && boss.cores.Exists(k => !k.dead)) { FloatNum(e.x, e.y - e.r, "SHIELDED", Pal.CyanLight, false); return; }
+            if (e == boss && TestBossInvulnerable) return;
+            e.hp -= amt; Track(amt);
             FloatNum(e.x, e.y - e.r, (Mathf.Round(amt * 10) / 10f).ToString("0.#"), c, false);
+        }
+
+        void Track(float amt) { if (src.Length > 0) dmgBy[src] = (dmgBy.TryGetValue(src, out var v) ? v : 0) + amt; }
+
+        // A copy of the target list that stays valid while weapons hit things (several lists can be in use at once).
+        readonly List<List<Target>> snapPool = new(); int snapUsed;
+        List<Target> Snap()
+        {
+            if (snapUsed == snapPool.Count) snapPool.Add(new List<Target>(256));
+            var l = snapPool[snapUsed++]; l.Clear(); l.AddRange(AllTargets()); return l;
         }
 
         // ================= dash =================
@@ -226,7 +251,12 @@ namespace NeonBreach
         {
             targetBuf.Clear();
             foreach (var e in enemies) if (!e.isProjectile) targetBuf.Add(e);
-            if (boss != null) targetBuf.Add(boss);
+            if (boss != null)
+            {
+                targetBuf.Add(boss);
+                // hivemind satellite cores are their own targets
+                if (boss.kind == "hivemind") foreach (var c in boss.cores) if (!c.dead) targetBuf.Add(c);
+            }
             if (phase == "explore" && nodes != null) foreach (var n in nodes) if (!n.dead) targetBuf.Add(n);
             return targetBuf;
         }
@@ -258,6 +288,7 @@ namespace NeonBreach
 
         void FireLightning()
         {
+            src = "lightning";
             var t = new List<Target>(AllTargets()); if (t.Count == 0) return;
             Target cur = null; float bd = float.MaxValue;
             foreach (var e in t) { float d = Sq(e.x - player.x) + Sq(e.y - player.y); if (d < bd) { bd = d; cur = e; } }
@@ -281,6 +312,7 @@ namespace NeonBreach
         void FirePulse()
         {
             float radius = (70 + stats.pulseLvl * 22) * (stats.evoPulse ? 1.5f : 1) * stats.area, dmg = (3 + stats.pulseLvl * 1.5f) * (stats.evoPulse ? 1.6f : 1);
+            src = "pulse";
             pulses.Add(new PulseFx { x = player.x, y = player.y, r = 12, max = radius, life = 0.45f, dmg = dmg, evo = stats.evoPulse });
             foreach (var e in new List<Target>(AllTargets()))
             {
@@ -348,44 +380,6 @@ namespace NeonBreach
         };
 
         public Action OnBossWake, OnBossDown;
-
-        void SpawnBoss()
-        {
-            string k = LV.bossKind ?? "core";
-            float bigR = (k == "omega" || k == "devourer") ? 70 : (k == "nexus" || k == "architect" || k == "mirror") ? 62 : k == "reaver" ? 50 : 48;
-            boss = new Boss { x = objective.x, y = objective.y - 40, r = bigR, hp = LV.bossHp, maxhp = LV.bossHp, shootTimer = 1.4f, kind = k };
-            Banner((BossNames.TryGetValue(k, out var n) ? n : "BOSS") + " AWAKENS", LV.wall);
-            Sfx.Play("bossWake"); OnBossWake?.Invoke();
-        }
-
-        void BossShoot(int n, float speed, float spin, float r = 7)
-        {
-            for (int i = 0; i < n; i++) Spit(boss.x, boss.y, i / (float)n * Mathf.PI * 2 + spin, speed, r);
-            Sfx.Play("bossFire");
-        }
-
-        void UpdateBoss(float dt)
-        {
-            if (boss == null) return;
-            boss.spin += dt * 1.4f;
-            if (boss.hitCd > 0) boss.hitCd -= dt;
-            const float chase = 26; // Sector 1 boss drift speed
-            float a = Mathf.Atan2(player.y - boss.y, player.x - boss.x);
-            boss.x += Mathf.Cos(a) * chase * dt; boss.y += Mathf.Sin(a) * chase * dt;
-            boss.x = Mathf.Clamp(boss.x, boss.r, Tuning.WorldW - boss.r); boss.y = Mathf.Clamp(boss.y, boss.r, Tuning.WorldH - boss.r);
-            float bd = Mathf.Sqrt(Sq(boss.x - player.x) + Sq(boss.y - player.y));
-            if (bd < boss.r + player.r && iFrames <= 0)
-            {
-                // deep inside the boss body = heavy rapid damage (can't camp its centre)
-                if (bd < boss.r * 0.6f) { if (boss.coreCd <= 0) { DamagePlayer(32); boss.coreCd = 0.2f; } }
-                else if (boss.touchCd <= 0) { DamagePlayer(11); boss.touchCd = 0.5f; }
-            }
-            if (boss.touchCd > 0) boss.touchCd -= dt;
-            if (boss.coreCd > 0) boss.coreCd -= dt;
-            boss.shootTimer -= dt;
-            // HIVE CORE: radial burst (gentler first boss: fewer, slower projectiles)
-            if (boss.shootTimer <= 0) { boss.shootTimer = 1.9f; BossShoot(9, 120, boss.spin); }
-        }
 
         void DefeatBoss()
         {
